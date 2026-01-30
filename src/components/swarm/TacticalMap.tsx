@@ -3,7 +3,6 @@
 import { DroneState, Target, JammingZone } from '@/types/swarm';
 import { DroneMarker } from './DroneMarker';
 import { ConnectionLines } from './ConnectionLines';
-import { FullMeshLines } from './FullMeshLines';
 import { TargetMarker } from './TargetMarker';
 import { JammingZoneDisplay } from './JammingZoneDisplay';
 import { cn } from '@/lib/utils';
@@ -72,12 +71,21 @@ export function TacticalMap({ drones, masterId, areaSize, missionActive, targets
           ))}
         </div>
 
-        {/* Full mesh network visualization - Glowing neon lines between drones */}
-        <FullMeshLines drones={drones} masterId={masterId} meshVisibility={meshVisibility} />
+        {/* Jamming zones (rendered first, behind everything) */}
+        <div className="absolute inset-0" style={{ zIndex: 1 }}>
+          {jammingZones.map(zone => (
+            <JammingZoneDisplay key={zone.id} zone={zone} />
+          ))}
+        </div>
 
-        {/* Connection lines showing P2P neighbors with signal quality */}
-        <div style={{ zIndex: 2 }}>
-          <ConnectionLines drones={drones} masterId={masterId} />
+        {/* Connection lines representing the Mesh Network topology */}
+        {/* Replaces previous FullMeshLines for better performance and accuracy */}
+        <div className="absolute inset-0" style={{ zIndex: 2 }}>
+          <ConnectionLines
+            drones={drones}
+            masterId={masterId}
+            meshVisibility={meshVisibility}
+          />
         </div>
 
         {/* Target markers */}

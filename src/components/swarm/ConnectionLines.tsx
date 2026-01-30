@@ -2,12 +2,21 @@
 
 import { DroneState } from '@/types/swarm';
 
+interface MeshVisibility {
+  master: boolean;
+  slave: boolean;
+  phone: boolean;
+  jamZone: boolean;
+  connectivity: boolean;
+}
+
 interface ConnectionLinesProps {
   drones: DroneState[];
   masterId: string | null;
+  meshVisibility?: MeshVisibility;
 }
 
-export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
+export function ConnectionLines({ drones, masterId, meshVisibility }: ConnectionLinesProps) {
   const activeDrones = drones.filter(d => d.health !== 'destroyed');
 
   // Build unique set of P2P connections from neighbor data
@@ -22,6 +31,18 @@ export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
         const toDrone = activeDrones.find(d => d.id === neighbor.droneId);
         if (toDrone) {
           const isMasterLink = drone.id === masterId || neighbor.droneId === masterId;
+          const isPhoneLink = drone.isPhoneAgent || toDrone.isPhoneAgent;
+          const isJamLink = drone.isInJammingZone || toDrone.isInJammingZone;
+
+          // Visibility filtering
+          if (meshVisibility) {
+            if (!meshVisibility.connectivity) return; // Main toggle
+            if (isMasterLink && !meshVisibility.master) return;
+            if (isPhoneLink && !meshVisibility.phone) return;
+            if (isJamLink && !meshVisibility.jamZone) return;
+            if (!isMasterLink && !isPhoneLink && !isJamLink && !meshVisibility.slave) return;
+          }
+
           connections.push({
             from: drone,
             to: toDrone,
@@ -35,7 +56,7 @@ export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
   });
 
   return (
-    <svg className="absolute inset-0 pointer-events-none" style={{ zIndex: 0 }}>
+    <svg className="absolute inset-0 pointer-events-none">
       <defs>
         <linearGradient id="masterGradient" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.8" />
