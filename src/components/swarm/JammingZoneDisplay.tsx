@@ -13,16 +13,16 @@ export function JammingZoneDisplay({ zone }: JammingZoneDisplayProps) {
     <div
       className="absolute pointer-events-none"
       style={{
-        left: center.x - radius,
-        top: center.y - radius,
-        width: radius * 2,
-        height: radius * 2,
+        left: center.x - radius - 50,
+        top: center.y - radius - 50,
+        width: (radius + 50) * 2,
+        height: (radius + 50) * 2,
       }}
     >
       {/* Outer warning ring */}
       <svg
-        width={radius * 2}
-        height={radius * 2}
+        width={(radius + 50) * 2}
+        height={(radius + 50) * 2}
         className="absolute inset-0"
       >
         <defs>
@@ -36,21 +36,35 @@ export function JammingZoneDisplay({ zone }: JammingZoneDisplayProps) {
             <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" />
           </filter>
         </defs>
-        
+
+        {/* Master Safe Ring */}
+        <circle
+          cx={radius + 50}
+          cy={radius + 50}
+          r={radius + 30}
+          fill="none"
+          stroke="hsl(var(--primary))"
+          strokeWidth="1"
+          strokeDasharray="4 8"
+          opacity={0.3}
+          className="animate-[spin_20s_linear_infinite_reverse]"
+          style={{ transformOrigin: 'center' }}
+        />
+
         {/* Jamming field background */}
         <circle
-          cx={radius}
-          cy={radius}
+          cx={radius + 50}
+          cy={radius + 50}
           r={radius}
           fill={`url(#jamGradient-${zone.id})`}
           className="animate-pulse"
           style={{ animationDuration: '2s' }}
         />
-        
+
         {/* Warning border */}
         <circle
-          cx={radius}
-          cy={radius}
+          cx={radius + 50}
+          cy={radius + 50}
           r={radius - 2}
           fill="none"
           stroke="hsl(var(--destructive))"
@@ -58,16 +72,16 @@ export function JammingZoneDisplay({ zone }: JammingZoneDisplayProps) {
           strokeDasharray="8 4"
           opacity={0.6}
           className="animate-spin"
-          style={{ 
+          style={{
             animationDuration: '10s',
             transformOrigin: 'center',
           }}
         />
-        
+
         {/* Inner danger zone */}
         <circle
-          cx={radius}
-          cy={radius}
+          cx={radius + 50}
+          cy={radius + 50}
           r={radius * 0.6}
           fill="none"
           stroke="hsl(var(--destructive))"
@@ -110,6 +124,11 @@ export function JammingZoneDisplay({ zone }: JammingZoneDisplayProps) {
       {/* Intensity indicator */}
       <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 text-[8px] font-mono text-destructive">
         {intensity.toFixed(0)}%
+      </div>
+
+      {/* Master Safe Ring Label */}
+      <div className="absolute top-2 left-1/2 -translate-x-1/2 text-[8px] font-mono text-primary/50 whitespace-nowrap">
+        MASTER PRECLUSION ZONE
       </div>
     </div>
   );

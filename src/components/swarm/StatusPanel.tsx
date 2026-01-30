@@ -25,7 +25,7 @@ export function StatusPanel({ swarm, masterUptime, electionCount }: StatusPanelP
   return (
     <div className="tactical-panel">
       <div className="tactical-panel-header">Swarm Status</div>
-      
+
       <div className="p-4 space-y-4">
         {/* Master Status */}
         <div className="space-y-2">
@@ -44,7 +44,7 @@ export function StatusPanel({ swarm, masterUptime, electionCount }: StatusPanelP
               <span>Battery: <span className={cn(
                 'font-mono',
                 master.battery > 50 ? 'text-success' :
-                master.battery > 25 ? 'text-warning' : 'text-destructive'
+                  master.battery > 25 ? 'text-warning' : 'text-destructive'
               )}>{master.battery.toFixed(1)}%</span></span>
               <span>Uptime: <span className="font-mono text-foreground">{formatUptime(masterUptime)}</span></span>
             </div>
@@ -104,7 +104,7 @@ export function StatusPanel({ swarm, masterUptime, electionCount }: StatusPanelP
               className={cn(
                 'h-full transition-all duration-500',
                 metrics.formationIntegrity > 75 ? 'bg-success' :
-                metrics.formationIntegrity > 50 ? 'bg-warning' : 'bg-destructive'
+                  metrics.formationIntegrity > 50 ? 'bg-warning' : 'bg-destructive'
               )}
               style={{ width: `${metrics.formationIntegrity}%` }}
             />
@@ -124,6 +124,19 @@ export function StatusPanel({ swarm, masterUptime, electionCount }: StatusPanelP
           <div className="text-xs">
             <span className="text-muted-foreground">Mesh: </span>
             <span className="font-mono text-success">P2P Active</span>
+          </div>
+        </div>
+        {/* AI Status Indicator */}
+        <div className="flex items-center gap-2 p-2 bg-secondary/50 rounded border border-border">
+          <div className="w-4 h-4 rounded-full border border-primary flex items-center justify-center animate-pulse">
+            <div className="w-2 h-2 rounded-full bg-primary" />
+          </div>
+          <div className="text-xs flex-1">
+            <div className="flex justify-between items-center">
+              <span className="text-muted-foreground">AI Engine:</span>
+              <span className="font-mono text-primary font-bold">ONLINE</span>
+            </div>
+            <div className="text-[9px] text-muted-foreground mt-0.5">Adaptation Active</div>
           </div>
         </div>
       </div>

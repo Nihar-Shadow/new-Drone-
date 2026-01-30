@@ -56,8 +56,13 @@ export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
 
       {connections.map(({ from, to, isMasterLink, signalStrength, isJammed }, idx) => {
         const strokeWidth = isMasterLink ? 2.5 : 1 + (signalStrength / 100);
-        const gradient = isJammed ? 'url(#jammedGradient)' : isMasterLink ? 'url(#masterGradient)' : 'url(#peerGradient)';
-        
+
+        let strokeColor = '#22c55e'; // Green (Strong)
+        if (isJammed || signalStrength < 40) strokeColor = '#ef4444'; // Red (Unstable)
+        else if (signalStrength < 70) strokeColor = '#eab308'; // Yellow (Degraded)
+
+        const isUnstable = isJammed || signalStrength < 40;
+
         return (
           <g key={`${from.id}-${to.id}-${idx}`}>
             <line
@@ -65,9 +70,9 @@ export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
               y1={from.position.y}
               x2={to.position.x}
               y2={to.position.y}
-              stroke={gradient}
+              stroke={strokeColor}
               strokeWidth={strokeWidth}
-              strokeDasharray={isJammed ? '2 4' : isMasterLink ? '8 4' : '4 4'}
+              strokeDasharray={isUnstable ? '4 4' : isMasterLink ? 'none' : 'none'}
               className="transition-all duration-300"
               opacity={signalStrength / 100}
             >
@@ -81,7 +86,7 @@ export function ConnectionLines({ drones, masterId }: ConnectionLinesProps) {
                 />
               )}
             </line>
-            
+
             {/* Signal strength indicator at midpoint */}
             {signalStrength < 50 && (
               <circle

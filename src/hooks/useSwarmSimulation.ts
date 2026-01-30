@@ -23,8 +23,11 @@ import {
   createDrone,
   calculateNeighbors,
   isInJammingZone,
+  isInMasterSafetyBuffer,
   calculateAvoidanceVector,
+  updateConnectivity,
 } from '@/lib/swarm-engine';
+import { AIDecisionEngine } from '@/lib/ai-decision-engine';
 
 const AREA_SIZE = { width: 800, height: 600 };
 const SIMULATION_TICK = 50; // 20 FPS
@@ -43,12 +46,14 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
     slave: true,
     phone: true,
     jamZone: true,
+    connectivity: true, // Default true for demo
   });
-  
+
   const lastHeartbeatRef = useRef<number>(Date.now());
   const masterStartTimeRef = useRef<number>(Date.now());
   const electionCountRef = useRef<number>(0);
   const phoneMotionRef = useRef<PhoneMotion | null>(null);
+  const aiEngineRef = useRef(new AIDecisionEngine());
 
   // Add event to the log
   const addEvent = useCallback((event: ElectionEvent) => {
@@ -82,8 +87,8 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
 
         const updatedDrones = prev.drones.map(d => ({
           ...d,
-          role: d.id === newMaster.id ? 'master' as const : 
-                d.role === 'master' ? 'slave' as const : d.role,
+          role: d.id === newMaster.id ? 'master' as const :
+            d.role === 'master' ? 'slave' as const : d.role,
           lastHeartbeat: Date.now(),
         }));
 
@@ -138,13 +143,13 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
         type: 'master_announce',
         details: newState ? 'Mission STARTED' : 'Mission STOPPED',
       });
-      
+
       if (newState) {
         // Allocate tasks when mission starts
         const { drones, targets } = allocateTasks(prev.drones, prev.masterId!, prev.targets);
         return { ...prev, missionActive: newState, drones, targets };
       }
-      
+
       return { ...prev, missionActive: newState };
     });
   }, [addEvent]);
@@ -156,7 +161,7 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
       const phoneDrone = createDrone('mobile_drone', { x: AREA_SIZE.width / 2, y: AREA_SIZE.height - 100 }, true);
       phoneDrone.role = 'slave';
       phoneDrone.task = 'relay';
-      
+
       addEvent({
         timestamp: Date.now(),
         type: 'master_announce',
@@ -209,19 +214,22 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
 
           // Calculate P2P neighbors
           const neighbors = calculateNeighbors(drone, prev.drones, prev.jammingZones);
-          
+
           // Check if in jamming zone
           const inJammingZone = isInJammingZone(drone, prev.jammingZones);
-          
+
           // Calculate avoidance vector
           const avoidanceVector = calculateAvoidanceVector(drone, prev.jammingZones);
+
+          // Check for master safety buffer
+          const isMasterUnsafe = isInMasterSafetyBuffer(drone, prev.jammingZones);
 
           // Phone agent - controlled by accelerometer
           if (drone.isPhoneAgent) {
             const motion = phoneMotionRef.current;
             let newVelocity = { vx: 0, vy: 0 };
             let newHeading = drone.heading;
-            
+
             if (motion) {
               // Convert tilt to velocity: forward/back = y, left/right = x
               const speed = 3;
@@ -248,13 +256,16 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
               neighbors,
               isInJammingZone: inJammingZone,
               avoidanceVector,
+              isMasterSafetyWarning: isMasterUnsafe,
+              signalStrength: 100, // Phone assumed always connected to backend
+              connectionStatus: 'connected',
             };
           }
 
           // Find target position for this drone
           const activeIdx = activeDrones.findIndex(d => d.id === drone.id);
           let target = targetPositions[activeIdx] || drone.position;
-          
+
           // If drone has assigned target, navigate toward it
           if (drone.assignedTargetId) {
             const assignedTarget = prev.targets.find(t => t.id === drone.assignedTargetId);
@@ -279,6 +290,18 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
           const newBattery = drainBattery({ ...drone, velocity: newVelocity, isInJammingZone: inJammingZone }, SIMULATION_TICK);
           const newHealth = calculateHealth(newBattery);
 
+          // Update connectivity status
+          const connectivity = updateConnectivity(drone, neighbors, prev.jammingZones);
+
+          // Log connectivity events
+          if (connectivity.connectionStatus !== drone.connectionStatus) {
+            // Only log significant changes to avoid spam
+            if (connectivity.connectionStatus === 'disconnected' || drone.connectionStatus === 'disconnected') {
+              // We need to use a ref or simplified approach for logging here since we are inside map
+              // For now, we skip internal logging to avoid state thrashing, rely on visual
+            }
+          }
+
           return {
             ...drone,
             position: newPosition,
@@ -290,20 +313,23 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
             neighbors,
             isInJammingZone: inJammingZone,
             avoidanceVector,
+            isMasterSafetyWarning: isMasterUnsafe,
+            signalStrength: connectivity.signalStrength,
+            connectionStatus: connectivity.connectionStatus,
           };
         });
 
         // Check target completion
         const updatedTargets = prev.targets.map(target => {
           if (target.status !== 'assigned') return target;
-          
+
           const assignedDrone = updatedDrones.find(d => d.id === target.assignedDroneId);
           if (!assignedDrone) return target;
-          
+
           const dx = assignedDrone.position.x - target.position.x;
           const dy = assignedDrone.position.y - target.position.y;
           const distance = Math.sqrt(dx * dx + dy * dy);
-          
+
           if (distance < 30) {
             return { ...target, status: 'completed' as const };
           }
@@ -312,7 +338,7 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
 
         // Check master heartbeat and trigger election if needed
         const master = updatedDrones.find(d => d.id === prev.masterId);
-        
+
         if (master) {
           if (shouldTransferLeadership(master)) {
             setTimeout(() => {
@@ -331,7 +357,17 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
           }
         }
 
-        return { ...prev, drones: updatedDrones, targets: updatedTargets };
+        const aiUpdates = aiEngineRef.current.process(prev, (decision) => {
+          addEvent({
+            timestamp: decision.timestamp,
+            type: 'master_announce', // Reusing this for simplicity, can add AI specific type
+            details: `[AI] ${decision.description}`,
+          });
+        });
+
+        const nextSwarmState = aiUpdates ? { ...prev, ...aiUpdates } : prev;
+
+        return { ...nextSwarmState, drones: updatedDrones, targets: updatedTargets };
       });
     }, SIMULATION_TICK);
 
@@ -375,7 +411,7 @@ export function useSwarmSimulation(initialDroneCount: number = 10) {
       connectPhone,
       disconnectPhone,
       updatePhoneMotion,
-      toggleMeshVisibility: (key: 'master' | 'slave' | 'phone' | 'jamZone') => 
+      toggleMeshVisibility: (key: 'master' | 'slave' | 'phone' | 'jamZone' | 'connectivity') =>
         setMeshVisibility(prev => ({ ...prev, [key]: !prev[key] })),
     },
   };

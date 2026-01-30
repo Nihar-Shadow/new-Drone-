@@ -1,12 +1,12 @@
 // Sky Guardian Swarm Engine - Core Simulation Logic
 // Handles drone behavior, elections, formations, P2P mesh, and threat avoidance
 
-import { 
-  DroneState, 
-  SwarmState, 
-  ElectionEvent, 
-  FormationType, 
-  Position, 
+import {
+  DroneState,
+  SwarmState,
+  ElectionEvent,
+  FormationType,
+  Position,
   BoidsParams,
   TaskType,
   Target,
@@ -102,6 +102,8 @@ export function createDrone(
     neighbors: [],
     isInJammingZone: false,
     avoidanceVector: { vx: 0, vy: 0 },
+    signalStrength: 100,
+    connectionStatus: 'connected',
   };
 }
 
@@ -109,7 +111,7 @@ export function createDrone(
 export function initializeSwarm(count: number, areaSize: { width: number; height: number }): SwarmState {
   const droneCount = 10; // Fixed at 10 drones for V2
   const drones: DroneState[] = [];
-  
+
   // Randomize initial positions
   for (let i = 0; i < droneCount; i++) {
     const position: Position = {
@@ -117,7 +119,7 @@ export function initializeSwarm(count: number, areaSize: { width: number; height
       y: 100 + Math.random() * (areaSize.height - 200),
     };
     const drone = createDrone(`drone_${i + 1}`, position);
-    
+
     // First drone starts as master with high battery
     if (i === 0) {
       drone.role = 'master';
@@ -178,18 +180,18 @@ export function calculateNeighbors(
   jammingZones: JammingZone[]
 ): NeighborLink[] {
   const neighbors: NeighborLink[] = [];
-  
+
   for (const other of allDrones) {
     if (other.id === drone.id || other.health === 'destroyed') continue;
-    
+
     const dx = other.position.x - drone.position.x;
     const dy = other.position.y - drone.position.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    
+
     if (distance <= P2P_RANGE) {
       // Calculate signal strength based on distance
       let signalStrength = 100 * (1 - distance / P2P_RANGE);
-      
+
       // Check if link passes through jamming zone
       let isJammed = false;
       for (const zone of jammingZones) {
@@ -198,11 +200,11 @@ export function calculateNeighbors(
           isJammed = true;
         }
       }
-      
+
       // Add latency simulation (increases with distance and jamming)
       const baseLatency = 10 + distance / 10;
       const latency = isJammed ? baseLatency * 3 : baseLatency;
-      
+
       neighbors.push({
         droneId: other.id,
         distance,
@@ -212,8 +214,60 @@ export function calculateNeighbors(
       });
     }
   }
-  
+
   return neighbors.sort((a, b) => a.distance - b.distance);
+}
+
+export function updateConnectivity(
+  drone: DroneState,
+  neighbors: NeighborLink[],
+  jammingZones: JammingZone[],
+  jammingSignalReduction: number = 0.7
+): { signalStrength: number; connectionStatus: 'connected' | 'degraded' | 'disconnected' } {
+  // Base signal starts at 100
+  let signal = 100;
+
+  // Factor 1: Best neighbor signal (Relay hopping simulation) (Simplified: Max of neighbors)
+  // In a real mesh, we'd traverse the graph. Here we assume neighbor signal propagates with some loss.
+  const bestNeighborSignal = neighbors.length > 0
+    ? Math.max(...neighbors.map(n => n.signalStrength)) * 0.95 // 5% hop loss
+    : 0;
+
+  // Factor 2: Proximity to Master (if master is not self) - Direct Boost
+  const masterLink = neighbors.find(n => n.droneId.includes('drone_1')); // Assuming drone_1 is usually master
+  if (masterLink) {
+    signal = Math.max(signal, masterLink.signalStrength);
+  } else if (drone.role !== 'master') {
+    // If we are not master and have no direct link to master, rely on mesh peers
+    signal = bestNeighborSignal;
+  }
+
+  // Factor 3: Jamming Interference
+  // Check if WE are in a jamming zone
+  const inJamZone = jammingZones.find(zone => {
+    const dx = drone.position.x - zone.center.x;
+    const dy = drone.position.y - zone.center.y;
+    return Math.sqrt(dx * dx + dy * dy) < zone.radius * 1.2; // 20% bleed
+  });
+
+  if (inJamZone) {
+    signal *= (1 - jammingSignalReduction * (inJamZone.intensity / 100));
+  }
+
+  // Factor 4: Distant isolation (no neighbors)
+  if (neighbors.length === 0 && drone.role !== 'master') {
+    signal = 0; // Completely isolated
+  }
+
+  // Clamp 0-100
+  signal = Math.min(100, Math.max(0, signal));
+
+  // Determine Status
+  let status: 'connected' | 'degraded' | 'disconnected' = 'connected';
+  if (signal < 20) status = 'disconnected';
+  else if (signal < 40) status = 'degraded';
+
+  return { signalStrength: signal, connectionStatus: status };
 }
 
 // Check if a line segment intersects a circle
@@ -222,21 +276,38 @@ function isLineIntersectingCircle(p1: Position, p2: Position, center: Position, 
   const dy = p2.y - p1.y;
   const fx = p1.x - center.x;
   const fy = p1.y - center.y;
-  
+
   const a = dx * dx + dy * dy;
   const b = 2 * (fx * dx + fy * dy);
   const c = fx * fx + fy * fy - radius * radius;
-  
+
   const discriminant = b * b - 4 * a * c;
   if (discriminant < 0) return false;
-  
+
   const t1 = (-b - Math.sqrt(discriminant)) / (2 * a);
   const t2 = (-b + Math.sqrt(discriminant)) / (2 * a);
-  
+
   return (t1 >= 0 && t1 <= 1) || (t2 >= 0 && t2 <= 1);
 }
 
-// Check if drone is inside a jamming zone
+// Check if drone is in the "danger zone", which includes the jamming radius + safety buffer for masters
+export function isInMasterSafetyBuffer(drone: DroneState, jammingZones: JammingZone[], buffer: number = 30): boolean {
+  if (drone.role !== 'master') return false;
+
+  for (const zone of jammingZones) {
+    const dx = drone.position.x - zone.center.x;
+    const dy = drone.position.y - zone.center.y;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    // Warn if within safety buffer distance
+    if (distance < zone.radius + buffer && distance > zone.radius) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Check if drone is strictly inside a jamming zone
 export function isInJammingZone(drone: DroneState, jammingZones: JammingZone[]): boolean {
   for (const zone of jammingZones) {
     const dx = drone.position.x - zone.center.x;
@@ -250,28 +321,52 @@ export function isInJammingZone(drone: DroneState, jammingZones: JammingZone[]):
 }
 
 // Calculate avoidance vector for jamming zones
+// Calculate avoidance vector for jamming zones
 export function calculateAvoidanceVector(
   drone: DroneState,
   jammingZones: JammingZone[],
-  strength: number = 2.0
+  jamStrength: number = 2.0
 ): Velocity {
   let avoidX = 0;
   let avoidY = 0;
-  
+
+  // Master must strictly avoid jamming zones with extra buffer
+  const isMaster = drone.role === 'master';
+  const safetyBuffer = isMaster ? 50 : 0;
+  const strength = isMaster ? jamStrength * 5 : jamStrength; // Stronger repulsion for master
+
   for (const zone of jammingZones) {
     const dx = drone.position.x - zone.center.x;
     const dy = drone.position.y - zone.center.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    
-    // Calculate avoidance if within 1.5x radius
-    const avoidanceRadius = zone.radius * 1.5;
+
+    // Avoidance radius includes safety buffer for master
+    const avoidanceRadius = zone.radius * 1.5 + safetyBuffer;
+
     if (distance < avoidanceRadius && distance > 0) {
-      const avoidanceStrength = strength * (1 - distance / avoidanceRadius) * (zone.intensity / 100);
-      avoidX += (dx / distance) * avoidanceStrength;
-      avoidY += (dy / distance) * avoidanceStrength;
+      // Calculate normalized repulsion vector
+      const nx = dx / distance;
+      const ny = dy / distance;
+
+      // Calculate repulsion magnitude: stronger as it gets closer
+      // For master, this force becomes effectively infinite at the boundary
+      let repulsion = strength * (1 - distance / avoidanceRadius);
+
+      if (isMaster && distance < zone.radius + safetyBuffer) {
+        // Hard constraint repulsion for master
+        repulsion *= 5;
+
+        // Add lateral steering to help navigate go-around (cross product logic)
+        // Tangential vector (-y, x)
+        avoidX += -ny * strength;
+        avoidY += nx * strength;
+      }
+
+      avoidX += nx * repulsion * (zone.intensity / 100);
+      avoidY += ny * repulsion * (zone.intensity / 100);
     }
   }
-  
+
   return { vx: avoidX, vy: avoidY };
 }
 
@@ -404,7 +499,7 @@ export function calculateBoidsMovement(
   const toTargetX = targetPosition.x - drone.position.x;
   const toTargetY = targetPosition.y - drone.position.y;
   const targetDist = Math.sqrt(toTargetX * toTargetX + toTargetY * toTargetY);
-  
+
   if (targetDist > 5) {
     fx += (toTargetX / targetDist) * 0.5;
     fy += (toTargetY / targetDist) * 0.5;
@@ -437,59 +532,59 @@ export function allocateTasks(
 ): { drones: DroneState[]; targets: Target[] } {
   const updatedDrones = [...drones];
   const updatedTargets = [...targets];
-  
+
   // Sort targets by priority (highest first)
   const pendingTargets = updatedTargets
     .filter(t => t.status === 'pending')
     .sort((a, b) => b.priority - a.priority);
-  
+
   // Get available drones (not master, not phone, healthy)
   const availableDrones = updatedDrones.filter(
     d => d.id !== masterId && !d.isPhoneAgent && d.health !== 'destroyed' && d.task === 'idle'
   );
-  
+
   // Assign drones to targets
   for (const target of pendingTargets) {
     if (availableDrones.length === 0) break;
-    
+
     // Find closest available drone
     let closestDrone: DroneState | null = null;
     let closestDistance = Infinity;
-    
+
     for (const drone of availableDrones) {
       const dx = drone.position.x - target.position.x;
       const dy = drone.position.y - target.position.y;
       const distance = Math.sqrt(dx * dx + dy * dy);
-      
+
       if (distance < closestDistance) {
         closestDistance = distance;
         closestDrone = drone;
       }
     }
-    
+
     if (closestDrone) {
       // Assign drone to target
       const droneIdx = updatedDrones.findIndex(d => d.id === closestDrone!.id);
       const targetIdx = updatedTargets.findIndex(t => t.id === target.id);
-      
+
       updatedDrones[droneIdx] = {
         ...updatedDrones[droneIdx],
         task: target.type === 'attack' ? 'attack' : target.type === 'observe' ? 'observer' : 'relay',
         assignedTargetId: target.id,
       };
-      
+
       updatedTargets[targetIdx] = {
         ...updatedTargets[targetIdx],
         status: 'assigned',
         assignedDroneId: closestDrone.id,
       };
-      
+
       // Remove from available list
       const availIdx = availableDrones.findIndex(d => d.id === closestDrone!.id);
       availableDrones.splice(availIdx, 1);
     }
   }
-  
+
   // Assign remaining drones to standard roles
   updatedDrones.forEach((drone, i) => {
     if (drone.id === masterId) {
@@ -499,7 +594,7 @@ export function allocateTasks(
       updatedDrones[i] = { ...drone, task: tasks[i % 3] };
     }
   });
-  
+
   return { drones: updatedDrones, targets: updatedTargets };
 }
 
@@ -531,13 +626,13 @@ export function calculateMetrics(swarm: SwarmState): {
 export function drainBattery(drone: DroneState, deltaMs: number): number {
   const drainRate = drone.role === 'master' ? 0.002 : 0.001; // Master uses more battery
   const movementDrain = Math.sqrt(
-    drone.velocity.vx * drone.velocity.vx + 
+    drone.velocity.vx * drone.velocity.vx +
     drone.velocity.vy * drone.velocity.vy
   ) * 0.0005;
-  
+
   // Extra drain in jamming zone
   const jammingDrain = drone.isInJammingZone ? 0.001 : 0;
-  
+
   return Math.max(0, drone.battery - (drainRate + movementDrain + jammingDrain) * (deltaMs / 1000));
 }
 

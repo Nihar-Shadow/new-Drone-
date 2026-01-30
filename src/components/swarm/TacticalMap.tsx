@@ -13,6 +13,7 @@ interface MeshVisibility {
   slave: boolean;
   phone: boolean;
   jamZone: boolean;
+  connectivity: boolean; // New toggle
 }
 
 interface TacticalMapProps {
@@ -93,6 +94,7 @@ export function TacticalMap({ drones, masterId, areaSize, missionActive, targets
               key={drone.id}
               drone={drone}
               isMaster={drone.id === masterId}
+              showSignal={meshVisibility.connectivity}
             />
           ))}
         </div>

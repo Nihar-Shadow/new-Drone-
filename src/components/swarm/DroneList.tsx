@@ -19,7 +19,7 @@ export function DroneList({ drones, masterId }: DroneListProps) {
   return (
     <div className="tactical-panel h-full flex flex-col">
       <div className="tactical-panel-header">Agent Roster</div>
-      
+
       <div className="flex-1 overflow-auto tactical-scroll">
         <table className="w-full text-xs">
           <thead className="sticky top-0 bg-card">
@@ -27,8 +27,9 @@ export function DroneList({ drones, masterId }: DroneListProps) {
               <th className="px-3 py-2 font-medium">ID</th>
               <th className="px-3 py-2 font-medium">Role</th>
               <th className="px-3 py-2 font-medium">Task</th>
+              <th className="px-3 py-2 font-medium">Signal</th>
+              <th className="px-3 py-2 font-medium">Link</th>
               <th className="px-3 py-2 font-medium">Battery</th>
-              <th className="px-3 py-2 font-medium">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -64,13 +65,10 @@ function DroneRow({ drone, isMaster }: DroneRowProps) {
     }
   };
 
-  const getHealthColor = () => {
-    switch (drone.health) {
-      case 'healthy': return 'text-success';
-      case 'warning': return 'text-warning';
-      case 'critical': return 'text-destructive';
-      default: return 'text-muted-foreground';
-    }
+  const getSignalColor = () => {
+    if (drone.signalStrength >= 70) return 'bg-success';
+    if (drone.signalStrength >= 40) return 'bg-warning';
+    return 'bg-destructive';
   };
 
   const getBatteryColor = () => {
@@ -94,7 +92,7 @@ function DroneRow({ drone, isMaster }: DroneRowProps) {
             <span className="text-warning text-[10px]">📱</span>
           )}
           <span className={cn('font-mono font-medium', getRoleColor())}>
-            {drone.id}
+            {drone.id.replace('drone_', 'D')}
           </span>
         </div>
       </td>
@@ -111,6 +109,44 @@ function DroneRow({ drone, isMaster }: DroneRowProps) {
           {drone.task}
         </span>
       </td>
+
+      {/* Signal Strength */}
+      <td className="px-3 py-2">
+        <div className="flex items-center gap-2">
+          <div className="w-12 h-1.5 bg-secondary rounded-full overflow-hidden">
+            <div
+              className={cn('h-full transition-all', getSignalColor())}
+              style={{ width: `${drone.signalStrength}%` }}
+            />
+          </div>
+          <span className={cn("font-mono text-[10px] w-8",
+            drone.signalStrength < 40 ? 'text-destructive' : 'text-muted-foreground'
+          )}>
+            {drone.signalStrength.toFixed(0)}%
+          </span>
+        </div>
+      </td>
+
+      {/* Connectivity Status */}
+      <td className="px-3 py-2">
+        <div className="flex items-center gap-1.5">
+          <div className={cn(
+            "w-1.5 h-1.5 rounded-full",
+            drone.connectionStatus === 'connected' && "bg-success shadow-[0_0_4px_rgba(34,197,94,0.5)]",
+            drone.connectionStatus === 'degraded' && "bg-warning",
+            drone.connectionStatus === 'disconnected' && "bg-destructive animate-pulse"
+          )} />
+          <span className={cn(
+            "text-[9px] uppercase font-mono",
+            drone.connectionStatus === 'connected' && "text-success",
+            drone.connectionStatus === 'degraded' && "text-warning",
+            drone.connectionStatus === 'disconnected' && "text-destructive"
+          )}>
+            {drone.connectionStatus === 'connected' ? 'OK' : drone.connectionStatus}
+          </span>
+        </div>
+      </td>
+
       <td className="px-3 py-2">
         <div className="flex items-center gap-2">
           <div className="w-12 h-1.5 bg-secondary rounded-full overflow-hidden">
@@ -121,20 +157,6 @@ function DroneRow({ drone, isMaster }: DroneRowProps) {
           </div>
           <span className="font-mono text-[10px] w-8">
             {drone.battery.toFixed(0)}%
-          </span>
-        </div>
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <div className={cn(
-            'w-1.5 h-1.5 rounded-full',
-            drone.health === 'healthy' && 'bg-success',
-            drone.health === 'warning' && 'bg-warning',
-            drone.health === 'critical' && 'bg-destructive animate-pulse',
-            drone.health === 'destroyed' && 'bg-muted-foreground'
-          )} />
-          <span className={cn('uppercase text-[10px]', getHealthColor())}>
-            {drone.health}
           </span>
         </div>
       </td>

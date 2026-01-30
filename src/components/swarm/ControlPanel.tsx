@@ -8,6 +8,7 @@ interface MeshVisibility {
   slave: boolean;
   phone: boolean;
   jamZone: boolean;
+  connectivity: boolean;
 }
 
 interface ControlPanelProps {
@@ -22,7 +23,7 @@ interface ControlPanelProps {
   onTogglePause: () => void;
   onConnectPhone: () => void;
   onDisconnectPhone: () => void;
-  onToggleMeshVisibility: (key: 'master' | 'slave' | 'phone' | 'jamZone') => void;
+  onToggleMeshVisibility: (key: 'master' | 'slave' | 'phone' | 'jamZone' | 'connectivity') => void;
 }
 
 export function ControlPanel({
@@ -44,7 +45,7 @@ export function ControlPanel({
   return (
     <div className="tactical-panel">
       <div className="tactical-panel-header">Mission Control</div>
-      
+
       <div className="p-4 space-y-4">
         {/* Mission Controls */}
         <div className="space-y-2">
@@ -95,6 +96,15 @@ export function ControlPanel({
         <div className="space-y-2">
           <label className="text-xs text-muted-foreground uppercase">Network Mesh</label>
           <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => onToggleMeshVisibility('connectivity')}
+              className={cn(
+                'btn-tactical text-xs py-1.5 col-span-2',
+                meshVisibility.connectivity && 'bg-success/20 border-success text-success hover:bg-success/30'
+              )}
+            >
+              📶 Signal Overlay
+            </button>
             <button
               onClick={() => onToggleMeshVisibility('master')}
               className={cn(
@@ -170,7 +180,7 @@ export function ControlPanel({
             </button>
           )}
           <p className="text-[10px] text-muted-foreground">
-            {phoneConnected 
+            {phoneConnected
               ? 'Phone is connected as virtual drone agent in the swarm.'
               : 'Join swarm as a virtual drone using phone sensors.'}
           </p>
@@ -182,7 +192,7 @@ export function ControlPanel({
 
 function FormationIcon({ formation }: { formation: FormationType }) {
   const iconSize = 24;
-  
+
   switch (formation) {
     case 'line':
       return (

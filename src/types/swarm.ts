@@ -42,6 +42,10 @@ export interface DroneState {
   isInJammingZone: boolean;
   assignedTargetId?: string;
   avoidanceVector: Velocity;
+  lastExternalUpdate?: number;
+  isMasterSafetyWarning?: boolean; // New prop for master standoff
+  signalStrength: number; // 0-100%
+  connectionStatus: 'connected' | 'degraded' | 'disconnected';
 }
 
 // Target for drone missions

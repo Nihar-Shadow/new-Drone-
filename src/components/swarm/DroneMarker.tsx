@@ -6,10 +6,11 @@ import { cn } from '@/lib/utils';
 interface DroneMarkerProps {
   drone: DroneState;
   isMaster: boolean;
+  showSignal?: boolean;
 }
 
-export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
-  const { position, heading, health, battery, isPhoneAgent, task, isInJammingZone } = drone;
+export function DroneMarker({ drone, isMaster, showSignal = false }: DroneMarkerProps) {
+  const { position, heading, health, battery, isPhoneAgent, task, isInJammingZone, signalStrength } = drone;
 
   // Determine marker color based on role and health
   const getMarkerClass = () => {
@@ -36,6 +37,13 @@ export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
     return 'bg-destructive';
   };
 
+  // Signal Color
+  const getSignalColor = () => {
+    if (signalStrength >= 70) return '#22c55e'; // success
+    if (signalStrength >= 40) return '#eab308'; // warning
+    return '#ef4444'; // destructive
+  };
+
   return (
     <div
       className={cn('drone-marker', getMarkerClass())}
@@ -44,6 +52,36 @@ export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
         top: position.y,
       }}
     >
+      {/* Signal Strength Ring Overlay */}
+      {showSignal && health !== 'destroyed' && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none -m-4">
+          <svg width="60" height="60" className="opacity-80">
+            <circle
+              cx="30" cy="30" r="22"
+              fill="none"
+              stroke={getSignalColor()}
+              strokeWidth="1.5"
+              strokeDasharray="4 2"
+              className="animate-[spin_4s_linear_infinite]"
+              opacity={signalStrength / 100}
+            />
+            {signalStrength < 100 && (
+              <circle
+                cx="30" cy="30" r="22"
+                fill="none"
+                stroke="#333"
+                strokeWidth="1.5"
+                opacity="0.3"
+              />
+            )}
+          </svg>
+          {/* Force text tooltip for signal */}
+          <div className="absolute -top-6 bg-black/80 px-1 rounded text-[8px] font-mono text-white whitespace-nowrap z-50">
+            SIG: {Math.round(signalStrength)}%
+          </div>
+        </div>
+      )}
+
       {/* Jamming interference effect */}
       {isInJammingZone && health !== 'destroyed' && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -98,6 +136,7 @@ export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
               <polygon
                 points="6,0 0,8 2,10 6,6 10,10 12,8"
                 fill="currentColor"
+                fillOpacity="1"
               />
             </svg>
           </div>
@@ -112,7 +151,7 @@ export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
         )}>
           {drone.id.replace('drone_', 'D').replace('mobile_drone', 'MOB')}
         </span>
-        
+
         {/* Battery bar */}
         {health !== 'destroyed' && (
           <div className="w-8 h-1 bg-secondary rounded-full mt-0.5 overflow-hidden">
@@ -143,6 +182,18 @@ export function DroneMarker({ drone, isMaster }: DroneMarkerProps) {
       {isMaster && health !== 'destroyed' && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="w-10 h-10 rounded-full border-2 border-primary/50 animate-pulse-ring" />
+
+          {/* Standoff Mode Warning */}
+          {drone.isMasterSafetyWarning && (
+            <div className="absolute top-10 flex flex-col items-center p-1 bg-black/80 rounded border border-warning/50 z-50">
+              <span className="text-[8px] font-bold text-warning whitespace-nowrap animate-pulse">
+                ⚠ MASTER STANDOFF MODE
+              </span>
+              <span className="text-[6px] text-muted-foreground whitespace-nowrap">
+                REROUTING AROUND JAMMER
+              </span>
+            </div>
+          )}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import { DroneList } from '@/components/swarm/DroneList';
 import { EventLog } from '@/components/swarm/EventLog';
 import { PhoneSensorPanel } from '@/components/swarm/PhoneSensorPanel';
 import { NetworkPanel } from '@/components/swarm/NetworkPanel';
+import { AIDecisionPanel } from '@/components/swarm/AIDecisionPanel';
 
 const Index = () => {
   const {
@@ -78,10 +79,13 @@ const Index = () => {
 
         {/* Right Sidebar - Drone List & Events */}
         <aside className="w-80 border-l border-border flex flex-col overflow-hidden">
-          <div className="h-1/2 p-3 pb-1.5">
+          <div className="h-1/3 p-3 pb-1.5">
             <DroneList drones={swarm.drones} masterId={swarm.masterId} />
           </div>
-          <div className="h-1/2 p-3 pt-1.5">
+          <div className="h-1/3 p-3 py-1.5">
+            <AIDecisionPanel events={events} swarm={swarm} />
+          </div>
+          <div className="h-1/3 p-3 pt-1.5">
             <EventLog events={events} />
           </div>
         </aside>
